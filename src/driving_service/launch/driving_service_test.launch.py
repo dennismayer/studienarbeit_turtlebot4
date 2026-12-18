@@ -2,8 +2,8 @@
 #
 # Test stand-ins for driving_service.launch.py, for a robot that must not move:
 # the FakeNavigator answers MoveToLocation goals without driving, and the
-# ButtonVisitorTrigger starts a visit on a faceplate button press instead of
-# the LiDAR. Don't run it together with driving_service.launch.py: both serve
+# ButtonVisitorTrigger starts a visit on a press of HMI button 2 (next to the
+# display) instead of the LiDAR. Don't run it together with driving_service.launch.py: both serve
 # the same action names.
 import os
 

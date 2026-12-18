@@ -5,6 +5,10 @@ Replaces the visitor detector when the LiDAR detection should not decide when a
 visit starts. Each press sends one VisitorDetected goal with a fixed, generic
 visitor; the receptionist accepts or rejects it as it would a detected one.
 
+It listens to the HMI buttons next to the display, not to the Create 3 faceplate:
+turtlebot4_node maps the faceplate buttons to Dock and Undock, so a press there
+would also move the robot.
+
 Created with Claude (Anthropic) on the basis of the car_museum_guide package.
 """
 
@@ -14,13 +18,15 @@ import sys
 from driving_interfaces.action import VisitorDetected
 from driving_service.params import check, declare_read_only, value
 from driving_service.run_node import run
-from irobot_create_msgs.msg import InterfaceButtons
 from rclpy.action import ActionClient
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
+from turtlebot4_msgs.msg import UserButton
 
-# the faceplate buttons a press may come from; the power button is left out on purpose
-TRIGGER_BUTTONS = ('button_1', 'button_2')
+# HMI buttons a press may come from, with their index in UserButton.button. hmi_1 is
+# left out on purpose: turtlebot4_node maps it to the display menu's Select, which
+# runs the highlighted entry (Dock by default). The others only move through the menu.
+TRIGGER_BUTTONS = {'hmi_2': 1, 'hmi_3': 2, 'hmi_4': 3}
 
 
 class ButtonVisitorTriggerNode(Node):
@@ -31,8 +37,8 @@ class ButtonVisitorTriggerNode(Node):
         declare_read_only(self, [
             ('action_name', 'visitorDetected',
              'VisitorDetected action server, served by the receptionist main loop'),
-            ('buttons_topic', '/interface_buttons', 'InterfaceButtons topic of the Create 3 base'),
-            ('button', 'button_1', 'Faceplate button that starts a visit: button_1 or button_2'),
+            ('buttons_topic', '/hmi/buttons', 'UserButton topic of the TurtleBot4 HMI'),
+            ('button', 'hmi_2', 'HMI button that starts a visit: hmi_2, hmi_3 or hmi_4'),
             ('visitor_distance', 1.0, 'Distance in meters reported for the pressed visitor'),
             ('visitor_angle', 0.0, 'Angle in radians reported for the pressed visitor'),
             ('visitor_confidence', 0.9, 'Confidence (0..1) reported for the pressed visitor'),
@@ -43,14 +49,15 @@ class ButtonVisitorTriggerNode(Node):
             angle=value(self, 'visitor_angle'),
             confidence=value(self, 'visitor_confidence'))
         check([
-            (self._button in TRIGGER_BUTTONS, 'button must be button_1 or button_2'),
+            (self._button in TRIGGER_BUTTONS, 'button must be hmi_2, hmi_3 or hmi_4'),
             (self._goal.distance > 0.0, 'visitor_distance must be > 0'),
             (0.0 <= self._goal.confidence <= 1.0, 'visitor_confidence must be within 0..1'),
         ])
+        self._button_index = TRIGGER_BUTTONS[self._button]
         self._client = ActionClient(self, VisitorDetected, value(self, 'action_name'))
         self._was_pressed = False
         self._buttons_sub = self.create_subscription(
-            InterfaceButtons, value(self, 'buttons_topic'), self._on_buttons,
+            UserButton, value(self, 'buttons_topic'), self._on_buttons,
             qos_profile_sensor_data)
         self.get_logger().warning(
             f'Button visitor trigger started: press {self._button} to start a visit, '
@@ -61,8 +68,8 @@ class ButtonVisitorTriggerNode(Node):
         self._client.destroy()
         super().destroy_node()
 
-    def _on_buttons(self, msg: InterfaceButtons) -> None:
-        pressed = getattr(msg, self._button).is_pressed
+    def _on_buttons(self, msg: UserButton) -> None:
+        pressed = msg.button[self._button_index]
         # only the press itself counts, not the button being held down
         if pressed and not self._was_pressed:
             self._start_visit()

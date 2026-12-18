@@ -6,7 +6,6 @@ import uuid
 
 from driving_interfaces.action import VisitorDetected
 from driving_service.ButtonVisitorTriggerNode import ButtonVisitorTriggerNode
-from irobot_create_msgs.msg import InterfaceButtons
 import pytest
 import rclpy
 from rclpy.action import ActionClient, ActionServer, CancelResponse, GoalResponse
@@ -16,6 +15,7 @@ from rclpy.node import Node
 from rclpy.parameter import Parameter
 from rclpy.qos import qos_profile_sensor_data
 from ros_test_tools import wait_until
+from turtlebot4_msgs.msg import UserButton
 
 pytestmark = pytest.mark.usefixtures('ros')
 
@@ -51,7 +51,7 @@ class Harness:
         prefix = '/test_' + uuid.uuid4().hex[:8]
         overrides = {
             'action_name': prefix + '/visitorDetected',
-            'buttons_topic': prefix + '/interface_buttons',
+            'buttons_topic': prefix + '/hmi/buttons',
         }
         overrides.update(params)
         self.trigger = ButtonVisitorTriggerNode(parameter_overrides=[
@@ -59,7 +59,7 @@ class Harness:
         self.receptionist = FakeReceptionist(overrides['action_name'])
         self.publisher_node = Node('test_buttons_' + uuid.uuid4().hex[:8])
         self.publisher = self.publisher_node.create_publisher(
-            InterfaceButtons, overrides['buttons_topic'], qos_profile_sensor_data)
+            UserButton, overrides['buttons_topic'], qos_profile_sensor_data)
         # tells when the receptionist is reachable under the action name
         self._readiness_probe = ActionClient(
             self.publisher_node, VisitorDetected, overrides['action_name'])
@@ -70,11 +70,10 @@ class Harness:
         assert wait_until(lambda: self.publisher.get_subscription_count() > 0)
         assert wait_until(self._readiness_probe.server_is_ready)
 
-    def buttons(self, button_1=False, button_2=False, button_power=False):
-        msg = InterfaceButtons()
-        msg.button_1.is_pressed = button_1
-        msg.button_2.is_pressed = button_2
-        msg.button_power.is_pressed = button_power
+    def buttons(self, *pressed):
+        """Publish one UserButton state with the given HMI buttons, hmi_1 to hmi_4, pressed."""
+        msg = UserButton()
+        msg.button = [f'hmi_{i}' in pressed for i in range(1, 5)]
         self.publisher.publish(msg)
         time.sleep(0.05)
 
@@ -104,7 +103,7 @@ def harness():
 def test_press_starts_one_visit_with_the_configured_visitor(harness):
     h = harness(visitor_distance=1.3, visitor_angle=0.2, visitor_confidence=0.8)
 
-    h.buttons(button_1=True)
+    h.buttons('hmi_2')
 
     assert wait_until(lambda: len(h.receptionist.goals) == 1)
     goal = h.receptionist.goals[0]
@@ -117,7 +116,7 @@ def test_holding_the_button_starts_only_one_visit(harness):
     h = harness()
 
     for _ in range(5):
-        h.buttons(button_1=True)
+        h.buttons('hmi_2')
 
     assert wait_until(lambda: len(h.receptionist.goals) == 1)
     assert not wait_until(lambda: len(h.receptionist.goals) > 1, timeout=0.5)
@@ -125,11 +124,11 @@ def test_holding_the_button_starts_only_one_visit(harness):
 
 def test_release_and_press_again_starts_the_next_visit(harness):
     h = harness()
-    h.buttons(button_1=True)
+    h.buttons('hmi_2')
     assert wait_until(lambda: len(h.receptionist.goals) == 1)
 
-    h.buttons(button_1=False)
-    h.buttons(button_1=True)
+    h.buttons()
+    h.buttons('hmi_2')
 
     assert wait_until(lambda: len(h.receptionist.goals) == 2)
 
@@ -137,17 +136,18 @@ def test_release_and_press_again_starts_the_next_visit(harness):
 def test_other_buttons_start_no_visit(harness):
     h = harness()
 
-    h.buttons(button_2=True)
-    h.buttons(button_power=True)
+    h.buttons('hmi_1')
+    h.buttons('hmi_3')
+    h.buttons('hmi_4')
 
     assert not wait_until(lambda: h.receptionist.goals, timeout=0.5)
 
 
-def test_configured_button_2_starts_a_visit(harness):
-    h = harness(button='button_2')
+def test_configured_hmi_4_starts_a_visit(harness):
+    h = harness(button='hmi_4')
 
-    h.buttons(button_1=True)
-    h.buttons(button_2=True)
+    h.buttons('hmi_2')
+    h.buttons('hmi_4')
 
     assert wait_until(lambda: len(h.receptionist.goals) == 1)
 
@@ -155,11 +155,11 @@ def test_configured_button_2_starts_a_visit(harness):
 def test_press_while_the_receptionist_rejects_does_not_block_the_next_press(harness):
     h = harness()
     h.receptionist.accept = False
-    h.buttons(button_1=True)
-    h.buttons(button_1=False)
+    h.buttons('hmi_2')
+    h.buttons()
     assert not wait_until(lambda: h.receptionist.goals, timeout=0.5)
 
     h.receptionist.accept = True
-    h.buttons(button_1=True)
+    h.buttons('hmi_2')
 
     assert wait_until(lambda: len(h.receptionist.goals) == 1)

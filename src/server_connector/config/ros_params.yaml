@@ -18,7 +18,7 @@
     upload_file_action: "upload_file"
 
     # Base URL of the web server.
-    web_address: "http://192.168.0.92:8080"
+    web_address: "https://ostfalia-professorenhub.com" # "http://192.168.0.92:8080"
 
     # Path of the .env file with SERVER_API_TOKEN.
     # Only loaded when the environment variable ENVIRONMENT=dev is set.

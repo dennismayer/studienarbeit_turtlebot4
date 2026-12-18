@@ -96,18 +96,20 @@
     # Seconds a goal "drives" before it is reported as reached.
     drive_duration: 5.0
 
-# ButtonVisitorTrigger: a faceplate button press starts a visit
+# ButtonVisitorTrigger: an HMI button press starts a visit
 /ButtonVisitorTrigger:
   ros__parameters:
     # VisitorDetected action server, served by the receptionist main loop.
     action_name: "visitorDetected"
 
-    # InterfaceButtons topic of the Create 3 base.
-    buttons_topic: "/interface_buttons"
+    # UserButton topic of the TurtleBot4 HMI (the buttons next to the display).
+    buttons_topic: "/hmi/buttons"
 
-    # Faceplate button that starts a visit: button_1 (one dot) or button_2
-    # (two dots). The power button can't be used.
-    button: "button_1"
+    # HMI button that starts a visit: hmi_2, hmi_3 or hmi_4. turtlebot4_node
+    # also reacts to them, but only moves through the display menu (Back,
+    # Scroll Up, Scroll Down). hmi_1 (Select) and the Create 3 faceplate
+    # buttons can't be used: they dock or undock the robot.
+    button: "hmi_2"
 
     # Generic visitor sent with every press.
     visitor_distance: 1.0
